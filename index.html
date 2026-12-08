@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TeachLens – Train an AI in your browser</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <!-- TensorFlow.js: runs the neural networks in the browser (no server needed) -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <div>
+        <h1>TeachLens</h1>
+        <p>Train an image classifier with your webcam — 100% in the browser</p>
+      </div>
+    </div>
+    <div id="status" class="status loading">
+      <span class="dot"></span><span id="statusText">Loading AI base model…</span>
+    </div>
+  </header>
+
+  <main class="pipeline">
+    <!-- ============ 1. DATA ============ -->
+    <section class="column" aria-labelledby="h-data">
+      <h2 id="h-data"><span class="step">1</span> Collect data</h2>
+      <div id="classList" class="class-list"></div>
+      <button id="addClassBtn" class="ghost-btn">＋ Add a class</button>
+    </section>
+
+    <div class="flow-arrow" aria-hidden="true"><span></span></div>
+
+    <!-- ============ 2. TRAIN ============ -->
+    <section class="column narrow" aria-labelledby="h-train">
+      <h2 id="h-train"><span class="step">2</span> Train</h2>
+      <div class="card train-card">
+        <button id="trainBtn" class="primary-btn" disabled>Train model</button>
+        <div class="progress"><div id="progressBar" class="progress-bar"></div></div>
+        <p id="trainInfo" class="muted small">Add at least 10 samples to each of 2 classes.</p>
+
+        <details class="advanced">
+          <summary>Advanced</summary>
+          <label>Epochs <input id="epochs" type="number" min="5" max="300" value="50" /></label>
+          <label>Batch size
+            <select id="batchSize"><option>8</option><option selected>16</option><option>32</option><option>64</option></select>
+          </label>
+          <label>Learning rate
+            <select id="learningRate">
+              <option value="0.0001">0.0001</option>
+              <option value="0.001" selected>0.001</option>
+              <option value="0.01">0.01</option>
+            </select>
+          </label>
+        </details>
+
+        <div class="chart-wrap">
+          <div class="chart-legend">
+            <span><i class="lg loss"></i>Loss</span>
+            <span><i class="lg acc"></i>Accuracy</span>
+            <span><i class="lg vacc"></i>Val. accuracy</span>
+          </div>
+          <canvas id="chart" width="560" height="300" aria-label="Training loss and accuracy chart"></canvas>
+        </div>
+
+        <div class="stats">
+          <div><b id="statSamples">0</b><span>samples</span></div>
+          <div><b id="statAcc">–</b><span>accuracy</span></div>
+          <div><b id="statTime">–</b><span>train time</span></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-arrow" aria-hidden="true"><span></span></div>
+
+    <!-- ============ 3. PREVIEW ============ -->
+    <section class="column" aria-labelledby="h-preview">
+      <h2 id="h-preview"><span class="step">3</span> Preview</h2>
+      <div class="card preview-card">
+        <div class="cam-wrap">
+          <video id="webcam" autoplay playsinline muted></video>
+          <img id="testImage" alt="Uploaded test image" hidden />
+          <div id="camPlaceholder" class="cam-placeholder">
+            <p>Camera is off</p>
+            <button id="camBtn" class="primary-btn small-btn">Turn on webcam</button>
+          </div>
+          <div id="topLabel" class="top-label" hidden></div>
+        </div>
+        <div class="preview-actions">
+          <label class="ghost-btn small-btn file-btn">
+            Test with an image <input id="testUpload" type="file" accept="image/*" hidden />
+          </label>
+          <button id="backToCamBtn" class="ghost-btn small-btn" hidden>Back to webcam</button>
+        </div>
+        <h3>Output</h3>
+        <div id="outputBars" class="output-bars">
+          <p class="muted small">Train a model to see live predictions.</p>
+        </div>
+        <button id="exportBtn" class="ghost-btn" disabled>⬇ Export model</button>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Transfer learning with MobileNet + a small neural network, built with TensorFlow.js.
+    Images never leave your computer. Inspired by Google's Teachable Machine.
+  </footer>
+
+  <!-- Template for one class card -->
+  <template id="classTemplate">
+    <div class="card class-card">
+      <div class="class-head">
+        <span class="swatch"></span>
+        <input class="class-name" maxlength="24" aria-label="Class name" />
+        <button class="icon-btn remove" title="Remove class">✕</button>
+      </div>
+      <p class="count"><b>0</b> image samples</p>
+      <div class="class-actions">
+        <button class="record-btn" disabled>● Hold to record</button>
+        <label class="ghost-btn small-btn file-btn">Upload
+          <input class="upload" type="file" accept="image/*" multiple hidden />
+        </label>
+        <button class="ghost-btn small-btn clear">Clear</button>
+      </div>
+      <div class="thumbs"></div>
+    </div>
+  </template>
+
+  <script src="js/chart.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
