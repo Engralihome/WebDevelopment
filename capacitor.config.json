@@ -1,0 +1,8 @@
+{
+  "appId": "com.aliafzal.teachlens",
+  "appName": "TeachLens",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

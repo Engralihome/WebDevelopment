@@ -145,13 +145,19 @@ function clearSamples(cls) {
 
 function alertInline(cls, msg) {
   const p = cls.el.querySelector(".count");
-  const old = p.innerHTML;
   p.textContent = msg;
-  setTimeout(() => { p.innerHTML = old; updateCounts(); }, 1600);
+  clearTimeout(cls.alertTimer);
+  cls.alertTimer = setTimeout(() => {
+    p.innerHTML = "<b>0</b> image samples";
+    updateCounts();
+  }, 1800);
 }
 
 function addSample(cls, source, mirror) {
-  if (!state.featureExtractor) return;
+  if (!state.featureExtractor) {
+    alertInline(cls, "AI model still loading – wait for \"AI ready\".");
+    return;
+  }
   cls.embeddings.push(embed(source));
   const img = document.createElement("img");
   img.src = thumbnail(source, mirror);
@@ -177,6 +183,7 @@ function setupRecordButton(cls, btn) {
     btn.classList.remove("recording");
     btn.textContent = "● Hold to record";
   };
+  btn.addEventListener("contextmenu", (e) => e.preventDefault()); // no long-press menu on phones
   btn.addEventListener("pointerdown", start);
   btn.addEventListener("pointerup", stop);
   btn.addEventListener("pointerleave", stop);
@@ -218,13 +225,28 @@ function markDirty() {
   updateTrainButton();
 }
 
-function updateTrainButton() {
-  const ready = state.featureExtractor && !state.training;
+/** Returns why training can't start yet, or "" if it can. */
+function trainBlocker() {
+  if (state.loadFailed) return "The AI model could not load. Check your internet connection and reload the page.";
+  if (!state.featureExtractor) return "Wait for the green \"AI ready\" badge at the top first.";
   const short = state.classes.filter((c) => c.embeddings.length < MIN_SAMPLES);
-  els.trainBtn.disabled = !ready || short.length > 0;
-  if (state.training) return;
   if (short.length) {
-    els.trainInfo.textContent = `Add at least ${MIN_SAMPLES} samples to: ${short.map((c) => c.name).join(", ")}.`;
+    const list = short.map((c) => `${c.name} (${c.embeddings.length}/${MIN_SAMPLES})`).join(", ");
+    const tip = state.camOn ? "Hold the record button longer." : "Turn on the webcam first, then hold the record button.";
+    return `Add at least ${MIN_SAMPLES} samples to: ${list}. ${tip}`;
+  }
+  return "";
+}
+
+function updateTrainButton() {
+  // The button stays clickable so a tap always explains what is missing
+  els.trainBtn.disabled = state.training;
+  if (state.training) return;
+  const blocker = trainBlocker();
+  els.trainBtn.classList.toggle("not-ready", !!blocker);
+  els.trainInfo.classList.remove("warn");
+  if (blocker) {
+    els.trainInfo.textContent = blocker;
   } else if (state.head && state.dirty) {
     els.trainInfo.textContent = "Data changed – train again to update the model.";
   } else if (state.head) {
@@ -232,6 +254,25 @@ function updateTrainButton() {
   } else {
     els.trainInfo.textContent = "Ready to train!";
   }
+}
+
+function onTrainClick() {
+  const blocker = trainBlocker();
+  if (blocker) {
+    els.trainInfo.textContent = blocker;
+    els.trainInfo.classList.remove("warn");
+    void els.trainInfo.offsetWidth; // restart the shake animation
+    els.trainInfo.classList.add("warn");
+    return;
+  }
+  train().catch((err) => {
+    console.error(err);
+    state.training = false;
+    els.trainBtn.textContent = "Train model";
+    updateTrainButton();
+    els.trainInfo.textContent = `Training failed: ${err.message}. Try fewer epochs or reload the page.`;
+    els.trainInfo.classList.add("warn");
+  });
 }
 
 // ---------------------------------------------------------------- training
@@ -368,25 +409,91 @@ function backToWebcam() {
 }
 
 // ---------------------------------------------------------------- webcam
-async function startWebcam() {
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: 640, height: 480, facingMode: "user" }, audio: false,
-    });
-    els.video.srcObject = stream;
-    await els.video.play();
-    state.camOn = true;
-    els.camPlaceholder.hidden = true;
-    document.querySelectorAll(".record-btn").forEach((b) => (b.disabled = false));
-    // class cards added later also need enabled buttons
-    new MutationObserver(() =>
-      document.querySelectorAll(".record-btn").forEach((b) => (b.disabled = false))
-    ).observe(els.classList, { childList: true });
-  } catch (err) {
-    els.camPlaceholder.querySelector("p").textContent =
-      "Camera blocked. Allow camera access, or use Upload instead.";
-    console.error(err);
+/** Explain a camera error in plain words, with how to fix it. */
+function cameraErrorText(err) {
+  const inApp = !location.protocol.startsWith("http") || /wv|TeachLens/i.test(navigator.userAgent);
+  switch (err && err.name) {
+    case "NotAllowedError":
+    case "SecurityError":
+      return inApp
+        ? "Camera permission is off. Open phone Settings → Apps → TeachLens → Permissions → Camera → Allow, then reopen the app."
+        : "Camera permission is blocked. Tap the lock icon next to the web address → Permissions/Site settings → Camera → Allow, then reload the page.";
+    case "NotFoundError":
+    case "OverconstrainedError":
+      return "No camera was found on this device. You can still use Upload to add images.";
+    case "NotReadableError":
+    case "AbortError":
+      return "The camera is being used by another app (Zoom, WhatsApp, Camera…). Close that app and try again.";
+    default:
+      return `Could not start the camera (${(err && (err.name || err.message)) || "unknown error"}). Reload the page and try again.`;
   }
+}
+
+async function startWebcam() {
+  const msg = els.camPlaceholder.querySelector("p");
+
+  // Browsers only allow the camera on secure pages (https:// or localhost)
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    msg.textContent = "The camera only works on a secure page. Open the https:// link (or http://localhost), " +
+      "not the index.html file directly or inside a file preview.";
+    return;
+  }
+
+  els.camBtn.disabled = true;
+  msg.textContent = "Starting camera… allow access if asked.";
+
+  // Try the preferred settings first, then the simplest request as a fallback
+  const attempts = [
+    { video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false },
+    { video: true, audio: false },
+  ];
+  let stream = null, lastErr = null;
+  for (const constraints of attempts) {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      break;
+    } catch (err) {
+      lastErr = err;
+      console.error("getUserMedia failed:", err);
+      if (err.name === "NotAllowedError" || err.name === "SecurityError") break; // retrying won't help
+    }
+  }
+
+  if (!stream) {
+    msg.textContent = cameraErrorText(lastErr);
+    els.camBtn.disabled = false;
+    els.camBtn.textContent = "Try again";
+    return;
+  }
+
+  els.video.srcObject = stream;
+  try {
+    await els.video.play();
+  } catch (err) {
+    console.warn("video.play() was blocked, waiting for metadata", err);
+    await new Promise((r) => (els.video.onloadedmetadata = r));
+    await els.video.play().catch(() => {});
+  }
+
+  state.camOn = true;
+  els.camPlaceholder.hidden = true;
+  els.camBtn.disabled = false;
+  enableRecordButtons();
+  // Class cards added later also need enabled buttons
+  new MutationObserver(enableRecordButtons).observe(els.classList, { childList: true });
+
+  // If the camera is unplugged or taken by another app, say so
+  stream.getVideoTracks()[0].addEventListener("ended", () => {
+    state.camOn = false;
+    els.camPlaceholder.hidden = false;
+    msg.textContent = "The camera stopped. Tap the button to turn it on again.";
+    els.camBtn.textContent = "Turn on webcam";
+    document.querySelectorAll(".record-btn").forEach((b) => (b.disabled = true));
+  });
+}
+
+function enableRecordButtons() {
+  if (state.camOn) document.querySelectorAll(".record-btn").forEach((b) => (b.disabled = false));
 }
 
 // ---------------------------------------------------------------- export
@@ -411,7 +518,7 @@ async function main() {
   addClass("Class 2");
 
   els.addClassBtn.addEventListener("click", () => addClass());
-  els.trainBtn.addEventListener("click", train);
+  els.trainBtn.addEventListener("click", onTrainClick);
   els.camBtn.addEventListener("click", startWebcam);
   els.testUpload.addEventListener("change", (e) => testWithImage(e.target.files[0]));
   els.backToCamBtn.addEventListener("click", backToWebcam);
@@ -423,6 +530,7 @@ async function main() {
     setStatus(`AI ready · ${tf.getBackend().toUpperCase()} backend`, "ready");
   } catch (err) {
     console.error(err);
+    state.loadFailed = true;
     setStatus("Could not load the AI model – check your internet connection", "error");
   }
   updateTrainButton();
@@ -430,3 +538,8 @@ async function main() {
 }
 
 main();
+
+// Installable app (PWA): register the service worker when served over http(s)
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
