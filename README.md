@@ -6,8 +6,8 @@ and see real-time predictions — all inside the browser, with no server and no 
 
 ![TeachLens screenshot](docs/screenshot.png)
 
-> **Live demo:** `https://<your-username>.github.io/teachlens/` (see [Deploy](#deploy-to-github-pages))
-> **Android app:** download `TeachLens.apk` from this repo's **Releases** page (see [Android app](#android-app-apk))
+> **Live demo:** `https://engralihome.github.io/WebDevelopment/` (see [Deploy](#deploy-to-github-pages))  
+> **Source:** [`website/teachlens` branch](https://github.com/Engralihome/WebDevelopment/tree/website/teachlens) of `Engralihome/WebDevelopment`
 
 ---
 
@@ -52,7 +52,6 @@ with as few as 10 images per class.
 - **Canvas API** – custom live training chart
 - **MediaDevices API** – webcam access
 - **Capacitor 7** – packages the web app as an Android APK
-- **GitHub Actions** – builds the APK automatically
 
 ---
 
@@ -71,8 +70,6 @@ teachlens/
 ├── scripts/
 │   ├── copy-web.js     # Copies web files into www/ for the Android build
 │   └── patch-android.js# Adds camera permission to the Android project
-├── .github/workflows/
-│   └── build-apk.yml   # GitHub Actions: builds the APK automatically
 ├── manifest.webmanifest# Makes the site installable (PWA)
 ├── sw.js               # Service worker (offline cache, installable)
 ├── capacitor.config.json
@@ -94,8 +91,8 @@ The webcam only works on `https://` or `http://localhost`, so serve the folder w
 instead of double-clicking `index.html`:
 
 ```bash
-# 1. Clone the repository
-git clone https://github.com/<your-username>/teachlens.git
+# 1. Clone the TeachLens branch of the repository
+git clone -b website/teachlens https://github.com/Engralihome/WebDevelopment.git teachlens
 cd teachlens
 
 # 2. Start a local server (pick one)
@@ -128,10 +125,11 @@ across classes so the model learns the object rather than the room.
 
 ## Deploy to GitHub Pages
 
-1. Push this folder to a **public** GitHub repository.
-2. Go to **Settings → Pages**.
-3. Under *Build and deployment*, choose **Deploy from a branch**, branch **main**, folder **/ (root)**, then **Save**.
-4. After about a minute the site is live at `https://<your-username>.github.io/<repo-name>/`.
+1. Go to the repository **Settings → Pages** (`https://github.com/Engralihome/WebDevelopment/settings/pages`).
+2. Under *Build and deployment*, choose **Deploy from a branch**, branch **`website/teachlens`**, folder **/ (root)**, then **Save**.
+3. After about a minute the site is live at `https://engralihome.github.io/WebDevelopment/`.
+
+To update the live site, commit and push to the `website/teachlens` branch; GitHub Pages redeploys automatically.
 
 ---
 
@@ -140,18 +138,7 @@ across classes so the model learns the object rather than the room.
 TeachLens also runs as an Android app, using [Capacitor](https://capacitorjs.com/) to wrap the
 same web code in a native app with camera permission.
 
-### Option A – automatic build on GitHub (no Android Studio needed)
-
-The workflow in `.github/workflows/build-apk.yml` builds the APK on GitHub's servers every
-time you push to `main`:
-
-1. Push the repo to GitHub.
-2. Open the **Actions** tab and wait for **Build Android APK** to turn green (about 5 minutes).
-3. Open **Releases** (right side of the repo page) and download **TeachLens.apk**.
-4. On your phone, open the APK and allow *Install unknown apps* when asked.
-5. Open TeachLens and allow camera access.
-
-### Option B – build on your own computer
+### Option A – build on your own computer
 
 Requires Node.js 20+, JDK 21 and Android Studio (Android SDK 35).
 
@@ -163,7 +150,7 @@ npx cap open android       # opens Android Studio → Build → Build APK(s)
 
 After changing the web code, run `npm run android:sync`.
 
-### Option C – install from the browser (PWA)
+### Option B – install from the browser (PWA)
 
 Open the GitHub Pages site in Chrome on Android → menu ⋮ → **Add to Home screen / Install app**.
 It opens full-screen like a native app.
